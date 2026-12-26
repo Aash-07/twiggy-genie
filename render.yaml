@@ -1,0 +1,30 @@
+# Render Blueprint: one Docker web service. The database is external (for example
+# Neon), because Render's free Postgres expires after 30 days.
+# Render asks for every "sync: false" value when the Blueprint is created.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free
+    healthCheckPath: /readyz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_SECRET
+        generateValue: true
+      - key: PUBLIC_URL # the https:// address of this service, no trailing slash
+        sync: false
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: LLM_PROVIDER
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false

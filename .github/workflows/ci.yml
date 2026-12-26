@@ -1,0 +1,94 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgres://twiggy:twiggy@127.0.0.1:5432/twiggy
+
+jobs:
+  check:
+    name: Types, lint, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test:unit
+      - run: pnpm build
+
+  integration:
+    name: Postgres, SDK contract and offline evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: twiggy, POSTGRES_PASSWORD: twiggy, POSTGRES_DB: twiggy }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U twiggy" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:integration
+      - run: pnpm eval:offline
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: offline-eval, path: evals/reports/, if-no-files-found: ignore }
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_USER: twiggy, POSTGRES_PASSWORD: twiggy, POSTGRES_DB: twiggy }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U twiggy" --health-interval 2s --health-timeout 3s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:web
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with: { name: playwright-report, path: playwright-report/, if-no-files-found: ignore }
+
+  image:
+    name: Docker image and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # A throwaway value for a container that lives for one job.
+      APP_SECRET: ci-only-ci-only-ci-only-ci-only-ci-only
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: docker compose up --build --wait --wait-timeout 180
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm smoke http://localhost:8787
+      - run: pnpm example
+      - run: docker compose logs app
+        if: always()
