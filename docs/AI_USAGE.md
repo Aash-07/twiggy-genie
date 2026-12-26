@@ -22,7 +22,7 @@ Details, causes and regression tests are in [FAILURES.md](FAILURES.md). Examples
 
 ## What was measured
 
-Live evaluations used a small local model (Qwen2.5 3B). See the README for results and limits.
+Live evaluations recorded on 25 December 2026 used **qwen/qwen3.8-27b**. See the README and `evals/reports/live.md` for results and limitations. The evaluation was run against the local application server, not the deployed Render service.
 
 ## What I checked myself
 
